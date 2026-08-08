@@ -1,4 +1,5 @@
-package com.deva.voice.utilities
+
+     package com.deva.voice.utilities
 
 import android.content.Context
 import android.util.Log
@@ -18,11 +19,14 @@ class SpeechCoordinator private constructor(private val context: Context) {
     companion object {
         private const val TAG = "SpeechCoordinator"
 
-        @Volatile private var INSTANCE: SpeechCoordinator? = null
+        @Volatile
+        private var INSTANCE: SpeechCoordinator? = null
 
         fun getInstance(context: Context): SpeechCoordinator {
             return INSTANCE ?: synchronized(this) {
-                INSTANCE ?: SpeechCoordinator(context.applicationContext).also { INSTANCE = it }
+                INSTANCE ?: SpeechCoordinator(
+                    context.applicationContext
+                ).also { INSTANCE = it }
             }
         }
     }
@@ -30,205 +34,350 @@ class SpeechCoordinator private constructor(private val context: Context) {
     private val ttsManager = TTSManager.getInstance(context)
     private val sttManager = STTManager(context)
 
-    // Mutex to ensure only one speech operation at a time
     private val speechMutex = Mutex()
+
     private var ttsPlaybackJob: Job? = null
-    // State tracking
+
     private var isSpeaking = false
     private var isListening = false
 
-    /**
-     * Speak text using TTS, ensuring STT is not listening
-     * @param text The text to speak
-     */
     suspend fun speakText(text: String) {
         val cleanedText = text.replace("*", "")
+
         speechMutex.withLock {
             try {
                 if (isListening) {
-                    Log.d(TAG, "Stopping STT before speaking: $cleanedText")
+                    Log.d(TAG, "Stopping STT before speaking")
+
                     sttManager.stopListening()
                     isListening = false
-                    delay(250) // Brief pause to ensure STT is fully stopped
+
+                    delay(250)
                 }
 
                 isSpeaking = true
+
                 Log.d(TAG, "Starting TTS: $cleanedText")
 
-                // This is a suspend call that will wait until TTS is actually done.
                 ttsManager.speakText(cleanedText)
 
-                // FIXED: The inaccurate, estimated delay has been removed!
-
-                Log.d(TAG, "TTS completed: $cleanedText")
+                Log.d(TAG, "TTS completed")
 
             } finally {
-                // Ensure the speaking flag is always reset
                 isSpeaking = false
             }
         }
     }
 
-    /**
-     * Speak text to user, ensuring STT is not listening
-     * @param text The text to speak to the user
-     */
     suspend fun speakToUser(text: String) {
         val cleanedText = text.replace("*", "")
+
         speechMutex.withLock {
             try {
                 if (isListening) {
-                    Log.d(TAG, "Stopping STT before speaking to user: $cleanedText")
                     sttManager.stopListening()
                     isListening = false
-                    delay(250) // Brief pause
+
+                    delay(250)
                 }
 
                 isSpeaking = true
+
                 Log.d(TAG, "Starting TTS to user: $cleanedText")
 
                 ttsManager.speakToUser(cleanedText)
 
-
-                Log.d(TAG, "TTS to user completed: $cleanedText")
+                Log.d(TAG, "TTS to user completed")
 
             } finally {
-                // Ensure the speaking flag is always reset
                 isSpeaking = false
             }
         }
     }
-    /**
-     * Plays raw audio data directly using TTSManager, bypassing synthesis.
-     * Ideal for playing cached voice samples.
-     */
+
     suspend fun playAudioData(data: ByteArray) {
-        ttsPlaybackJob?.cancel(CancellationException("New audio data request received"))
-        ttsPlaybackJob = CoroutineScope(Dispatchers.IO).launch {
-            speechMutex.withLock {
-                try {
-                    if (isListening) {
-                        sttManager.stopListening()
-                        isListening = false
-                        delay(200)
+
+        ttsPlaybackJob?.cancel(
+            CancellationException(
+                "New audio data request received"
+            )
+        )
+
+        ttsPlaybackJob =
+            CoroutineScope(Dispatchers.IO).launch {
+
+                speechMutex.withLock {
+
+                    try {
+
+                        if (isListening) {
+                            sttManager.stopListening()
+                            isListening = false
+
+                            delay(200)
+                        }
+
+                        ttsManager.playAudioData(data)
+
+                    } catch (e: CancellationException) {
+
+                        throw e
+
+                    } catch (e: Exception) {
+
+                        Log.e(
+                            TAG,
+                            "Error during audio playback",
+                            e
+                        )
                     }
-                    // Directly use the TTSManager's playback function
-                    ttsManager.playAudioData(data)
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (e: Exception) {
-                    Log.e(TAG, "Error during audio data playback", e)
                 }
             }
-        }
     }
-    /**
-     * Start listening with STT, ensuring TTS is not speaking
-     * @param onResult Callback for speech recognition results
-     * @param onError Callback for speech recognition errors
-     * @param onListeningStateChange Callback for listening state changes
-     */
-    suspend fun testVoice(text: String, voice: TTSVoice) {
-        ttsPlaybackJob?.cancel(CancellationException("New voice test request received"))
-        ttsPlaybackJob = CoroutineScope(Dispatchers.IO).launch {
-            speechMutex.withLock {
-                try {
-                    if (isListening) {
-                        sttManager.stopListening()
-                        isListening = false
-                        delay(200)
+
+    suspend fun testVoice(
+        text: String,
+        voice: TTSVoice
+    ) {
+
+        ttsPlaybackJob?.cancel(
+            CancellationException(
+                "New voice test request received"
+            )
+        )
+
+        ttsPlaybackJob =
+            CoroutineScope(Dispatchers.IO).launch {
+
+                speechMutex.withLock {
+
+                    try {
+
+                        if (isListening) {
+                            sttManager.stopListening()
+                            isListening = false
+
+                            delay(200)
+                        }
+
+                        val audioData =
+                            GoogleTts.synthesize(
+                                text,
+                                voice
+                            )
+
+                        ttsManager.playAudioData(
+                            audioData
+                        )
+
+                    } catch (e: CancellationException) {
+
+                        throw e
+
+                    } catch (e: Exception) {
+
+                        Log.e(
+                            TAG,
+                            "Error during voice test",
+                            e
+                        )
                     }
-                    // 1. Synthesize audio with the specific voice HERE
-                    val audioData = GoogleTts.synthesize(text, voice)
-
-                    // 2. Play the synthesized audio data
-                    ttsManager.playAudioData(audioData)
-
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (e: Exception) {
-                    Log.e(TAG, "Error during voice test", e)
                 }
             }
-        }
     }
 
     fun stop() {
-        // Cancel the coroutine managing the playback
-        ttsPlaybackJob?.cancel(CancellationException("Playback stopped by user action"))
-        // Call the underlying TTS Manager's stop function to halt the hardware
+
+        ttsPlaybackJob?.cancel(
+            CancellationException(
+                "Playback stopped by user"
+            )
+        )
+
         ttsManager.stop()
-        Log.d(TAG, "All TTS playback stopped by coordinator.")
+
+        Log.d(
+            TAG,
+            "All TTS playback stopped"
+        )
     }
 
+    /**
+     * Normal Turkish speech listening.
+     */
     suspend fun startListening(
         onResult: (String) -> Unit,
         onError: (String) -> Unit,
         onListeningStateChange: (Boolean) -> Unit,
         onPartialResult: (String) -> Unit
     ) {
-        stop() // Use our new stop function to ensure TTS is stopped before listening
+
+        stop()
+
         speechMutex.withLock {
+
             try {
 
-                // If TTS is speaking, wait for it to complete. This loop is now
-                // much more efficient as isSpeaking is updated accurately.
                 if (isSpeaking) {
-                    Log.d(TAG, "Waiting for TTS to complete before starting STT")
+
+                    Log.d(
+                        TAG,
+                        "Waiting for TTS to complete"
+                    )
+
                     while (isSpeaking) {
-                        delay(100) // Check every 100ms
+                        delay(100)
                     }
-                    delay(250) // Additional pause after TTS completes
+
+                    delay(250)
                 }
 
                 isListening = true
+
                 sttManager.startListening(
-                    onResult = { result -> onResult(result) },
-                    onError = { error -> onError(error) },
-                    onListeningStateChange = { listening ->
-                        isListening = listening
-                        onListeningStateChange(listening)
+
+                    onResult = { result ->
+                        onResult(result)
                     },
-                    onPartialResult = { partialText -> onPartialResult(partialText) }
+
+                    onError = { error ->
+                        isListening = false
+                        onError(error)
+                    },
+
+                    onListeningStateChange = { listening ->
+
+                        isListening = listening
+
+                        onListeningStateChange(
+                            listening
+                        )
+                    },
+
+                    onPartialResult = { partialText ->
+
+                        onPartialResult(
+                            partialText
+                        )
+                    }
                 )
 
             } catch (e: Exception) {
+
                 isListening = false
-                onError("Failed to start speech recognition: ${e.message}")
+
+                onError(
+                    "Failed to start speech recognition: ${e.message}"
+                )
             }
         }
     }
 
+    /**
+     * Jarvis wake-word listening.
+     *
+     * DeVA stays in this mode and waits for:
+     *
+     * "Jarvis"
+     *
+     * When Jarvis is detected,
+     * onWakeWordDetected() is called.
+     */
+    fun startWakeWordListening(
+        onWakeWordDetected: () -> Unit,
+        onError: (String) -> Unit,
+        onListeningStateChange: (Boolean) -> Unit
+    ) {
+
+        stop()
+
+        isListening = true
+
+        Log.d(
+            TAG,
+            "Starting Jarvis wake-word listener"
+        )
+
+        sttManager.startWakeWordListening(
+
+            onWakeWordDetected = {
+
+                Log.d(
+                    TAG,
+                    "Jarvis wake word detected"
+                )
+
+                isListening = false
+
+                onWakeWordDetected()
+            },
+
+            onError = { error ->
+
+                Log.e(
+                    TAG,
+                    "Jarvis wake-word error: $error"
+                )
+
+                onError(error)
+            },
+
+            onListeningStateChange = { listening ->
+
+                isListening = listening
+
+                onListeningStateChange(
+                    listening
+                )
+            }
+        )
+    }
+
     fun stopListening() {
+
         if (isListening) {
+
             sttManager.stopListening()
+
             isListening = false
         }
     }
+
     fun stopSpeaking() {
+
         ttsManager.stop()
-        Log.d("SpeechCoordinator", "Speaking explicitly stopped.")
+
+        isSpeaking = false
+
+        Log.d(
+            TAG,
+            "Speaking explicitly stopped"
+        )
     }
 
+    fun isCurrentlySpeaking(): Boolean {
+        return isSpeaking
+    }
 
-    fun isCurrentlySpeaking(): Boolean = isSpeaking
+    fun isCurrentlyListening(): Boolean {
+        return isListening
+    }
 
-    fun isCurrentlyListening(): Boolean = isListening
-
-    fun isSpeechActive(): Boolean = isSpeaking || isListening
+    fun isSpeechActive(): Boolean {
+        return isSpeaking || isListening
+    }
 
     suspend fun waitForSpeechCompletion() {
+
         while (isSpeechActive()) {
             delay(100)
         }
     }
 
     fun shutdown() {
+
         stopListening()
+
         sttManager.shutdown()
     }
-}
-
-
-
-
+}           
