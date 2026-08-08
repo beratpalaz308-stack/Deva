@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "343584946196",
+    "project_id": "deva-f8700",
+    "storage_bucket": "deva-f8700.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:343584946196:android:1a3c30078b6ef318644f01",
+        "android_client_info": {
+          "package_name": "com.deva.voice"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyBnkWcg1JkzHQeJkgFmva74WuxAtessqPA"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
