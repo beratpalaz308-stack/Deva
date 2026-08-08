@@ -23,13 +23,25 @@ jobs:
       - name: Set up Android SDK
         uses: android-actions/setup-android@v4
 
+      - name: Find Gradle wrapper
+        run: |
+          echo "Gradle wrapper aranıyor..."
+          find . -name gradlew -type f
+
       - name: Build Debug APK
         run: |
-          chmod +x gradlew
+          GRADLEW=$(find . -name gradlew -type f | head -n 1)
+          if [ -z "$GRADLEW" ]; then
+            echo "HATA: gradlew bulunamadı!"
+            exit 1
+          fi
+          chmod +x "$GRADLEW"
+          DIR=$(dirname "$GRADLEW")
+          cd "$DIR"
           ./gradlew assembleDebug
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
           name: DeVA-debug-apk
-          path: app/build/outputs/apk/debug/*.apk
+          path: "**/app/build/outputs/apk/debug/*.apk"
